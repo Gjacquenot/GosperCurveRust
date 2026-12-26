@@ -1,4 +1,5 @@
 use plotters::prelude::*;
+use std::path::Path;
 
 type Error = Box<dyn std::error::Error + 'static>;
 
@@ -98,20 +99,23 @@ impl Level {
         rotate_and_cast(&x, &y, rotation_angle)
     }
 
-    fn plot(&self) -> Result<(), Error> {
-        let filename = format!("{}.png", self.id);
-        let root = BitMapBackend::new(&filename, (1280, 1280)).into_drawing_area();
+    /// Draw the level into a PNG image written at `path`.
+    fn plot(&self, path: &Path) -> Result<(), Error> {
+        let root = BitMapBackend::new(path, (1280, 1280)).into_drawing_area();
         root.fill(&WHITE)?;
         let mut chart = ChartBuilder::on(&root)
             .margin(1)
-            .build_ranged(-0.25..(7.0f32.sqrt() / 2.0 + 0.25), -1.25f32..0.75)?;
+            .build_cartesian_2d(-0.25..(7.0f32.sqrt() / 2.0 + 0.25), -1.25f32..0.75)?;
 
         chart.draw_series(LineSeries::new(self.generate(), &BLACK))?;
 
         chart
             .configure_series_labels()
-            .background_style(&WHITE.mix(0.8))
+            .background_style(WHITE.mix(0.8))
             .draw()?;
+        // Write the file now, so that I/O errors are reported instead of
+        // being silently ignored when the drawing area is dropped.
+        root.present()?;
         Ok(())
     }
 }
@@ -177,7 +181,54 @@ fn main() -> Result<(), Error> {
     let maximum_number_of_levels = 7;
     let levels = create_gosper_fractal(maximum_number_of_levels);
     for level in levels {
-        level.plot()?;
+        level.plot(Path::new(&format!("{}.png", level.id)))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_level_has_seven_times_more_segments() {
+        for (n, level) in create_gosper_fractal(5).iter().enumerate() {
+            assert_eq!(usize::from(level.id), n);
+            assert_eq!(level.directions.len(), 7_usize.pow(n as u32));
+            assert_eq!(level.types.len(), level.directions.len());
+        }
+    }
+
+    #[test]
+    fn first_level_follows_the_type_1_rule() {
+        let level = Level::default().next();
+        assert_eq!(level.directions, [0, 5, 3, 4, 0, 0, 1]);
+    }
+
+    #[test]
+    fn all_levels_share_the_same_endpoints() {
+        let end = 7.0_f32.sqrt() / 2.0;
+        for level in create_gosper_fractal(5) {
+            let points = level.generate();
+            assert_eq!(points.first(), Some(&(0.0, 0.0)));
+            let (x, y) = points[points.len() - 1];
+            assert!((x - end).abs() < 1e-5, "level {}: x = {x}", level.id);
+            assert!(y.abs() < 1e-5, "level {}: y = {y}", level.id);
+        }
+    }
+
+    #[test]
+    fn plot_writes_a_png_file() {
+        let path = std::env::temp_dir().join(format!("gosper-test-{}.png", std::process::id()));
+        Level::default().next().plot(&path).unwrap();
+        let content = std::fs::read(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(content.starts_with(b"\x89PNG"));
+    }
+
+    #[test]
+    fn plot_reports_write_errors() {
+        let path = Path::new("this-directory-does-not-exist/0.png");
+        assert!(Level::default().plot(path).is_err());
+    }
 }
