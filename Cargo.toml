@@ -2,9 +2,19 @@
 name = "gosper"
 version = "0.1.0"
 authors = ["Guillaume Jacquenot <guillaume.jacquenot@gmail.com>"]
-edition = "2018"
+description = "Generates PNG images of Gosper curves"
+repository = "https://github.com/Gjacquenot/GosperCurveRust"
+license = "MIT"
+edition = "2024"
+rust-version = "1.85"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-plotters = "^0.2.15"
+# Only PNG line plots are needed: leaving the default features off avoids
+# the font libraries and their system dependencies.
+plotters = { version = "0.3.7", default-features = false, features = [
+    "bitmap_backend",
+    "bitmap_encoder",
+    "line_series",
+] }

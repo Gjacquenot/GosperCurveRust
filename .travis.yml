@@ -1,5 +1,0 @@
-os: linux
-dist: xenial
-language: rust
-rust:
-  - 1.45.1
